@@ -835,17 +835,17 @@ function makeEnvironment(T,scene){
  snowG.setAttribute('position',new T.Float32BufferAttribute(snowP,3));snowG.setAttribute('seed',new T.Float32BufferAttribute(seeds,3));
  const snowFlakes=new T.ShaderMaterial({
   transparent:true,depthWrite:false,
-  uniforms:{time:{value:0},daylightAmount:litDial,heartGlow:{value:0}},
-  vertexShader:`attribute vec3 seed; uniform float time; uniform float heartGlow; varying vec3 s; varying float vD; varying float lit; varying float vGlow;
-  void main(){vec3 p=position; float width=12.+max(0.,-p.z)*1.15; p.y=mod(p.y-time*(.24+seed.x*.68),10.)-.4;
+  uniforms:{time:{value:0},daylightAmount:litDial,heartGlow:{value:0},storm:{value:0}},
+  vertexShader:`attribute vec3 seed; uniform float time; uniform float heartGlow; uniform float storm; varying vec3 s; varying float vD; varying float lit; varying float vGlow;
+  void main(){vec3 p=position; float width=12.+max(0.,-p.z)*1.15; p.y=mod(p.y-time*(.24+seed.x*.68)*(1.+2.2*storm),10.)-.4;
   p.x+=.22*time*(.4+seed.x)+.26*sin(time*.32)+.35*sin(time*.72+seed.z*40.)+.048*sin(time*3.5+seed.y*21.);
   p.z+=.20*sin(time*.47+seed.x*6.283);
   p.x=mod(p.x+width*.5,width)-width*.5;
   vec3 hv=(p-vec3(0.,2.62,.5))*vec3(.30,.24,.40);vGlow=heartGlow*exp(-dot(hv,hv));
   vec4 mv=modelViewMatrix*vec4(p,1.);vD=-mv.z;
   vec3 v=(p-vec3(-.1,2.1,.4))*vec3(.30,.20,.38);lit=exp(-dot(v,v));
-  gl_PointSize=clamp((8.9+45.5*pow(seed.y,4.))/max(.75,vD),.9,25.);s=seed;gl_Position=projectionMatrix*mv;}`,
-  fragmentShader:`varying vec3 s; varying float vD; varying float lit; varying float vGlow;uniform float daylightAmount;
+  gl_PointSize=clamp((8.9+45.5*pow(seed.y,4.))*(1.+.45*storm)/max(.75,vD),.9,26.);s=seed;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`varying vec3 s; varying float vD; varying float lit; varying float vGlow;uniform float daylightAmount;uniform float storm;
   void main(){vec2 p=(gl_PointCoord-.5)*2.;float a=atan(p.y,p.x);float rr=length(p);
   // Six-fold crystal arms give each flake a readable snowflake silhouette.
   float arms=pow(abs(cos(a*3.+s.z*6.283)),3.);
@@ -864,12 +864,33 @@ function makeEnvironment(T,scene){
   float halo=exp(-rr*2.6)*.16*(1.-blur);
   vec3 color=mix(ice,vec3(.86,.89,.92),daylightAmount);
   float aOut=(alpha+halo)*mix(.42+.62*lit,.78,daylightAmount);
-  aOut*=(1.+.60*vGlow);color+=vec3(1.,.78,.46)*.22*vGlow;
+  aOut*=(1.+.60*vGlow)*(1.+.90*storm);color+=vec3(1.,.78,.46)*.22*vGlow+vec3(.10,.12,.14)*storm;
   gl_FragColor=vec4(color+vec3(.55,.62,.72)*halo,aOut);
   #include <colorspace_fragment>
   }`
  });
  const flakes=new T.Points(snowG,snowFlakes);flakes.frustumCulled=false;flakes.renderOrder=12;scene.add(flakes);
+ // A near-camera curtain that only exists during phase-change squalls.
+ const stormN=1200, stormG=new T.BufferGeometry(), stormP=[], stormSeed=[];
+ for(let i=0;i<stormN;i++){
+  stormP.push((rand()-.5)*16,rand()*10,-2+rand()*8);
+  stormSeed.push(rand(),rand(),rand());
+ }
+ stormG.setAttribute('position',new T.Float32BufferAttribute(stormP,3));
+ stormG.setAttribute('seed',new T.Float32BufferAttribute(stormSeed,3));
+ const stormMat=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.NormalBlending,
+  uniforms:{time:{value:0},storm:{value:0}},
+  vertexShader:`attribute vec3 seed; uniform float time,storm; varying vec3 s; varying float vA;
+  void main(){vec3 p=position; float width=16.;
+   p.y=mod(p.y-time*(1.4+seed.x*1.8)*(.35+.65*storm),12.)-.8;
+   p.x+=.35*sin(time*.8+seed.z*30.)+1.1*storm*sin(time*1.6+seed.y*20.);
+   p.z+=.5*sin(time*.6+seed.x*9.);
+   vec4 mv=modelViewMatrix*vec4(p,1.);vA=storm*(.28+.42*seed.y);s=seed;
+   gl_PointSize=clamp((9.+20.*seed.z)*(.55+.75*storm)/max(.8,-mv.z),1.,20.);
+   gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`varying vec3 s;varying float vA;void main(){vec2 q=gl_PointCoord-.5;float d=dot(q,q);
+   float a=(1.-smoothstep(.08,.52,d))*vA;gl_FragColor=vec4(vec3(.93,.96,1.),a);}`});
+ const stormSnow=new T.Points(stormG,stormMat);stormSnow.frustumCulled=false;stormSnow.renderOrder=13;stormSnow.visible=false;scene.add(stormSnow);
  const nightKey=col(keyColor), dayKey=col(0xfff1e4), nightFill=col(0xd4d0d3), dayFill=col(0xe4eaf0);
  const duskKey=col(0xffcc7a), duskFill=col(0xe9cda0), standardHemi=col(0xc5c3c8), duskHemi=col(0xe9d5b1);
  let heartGlow=0;
@@ -913,11 +934,16 @@ function makeEnvironment(T,scene){
   snowColors.needsUpdate=true;
  }
  setDaylight(0);
- return {buildLayers,groundHeight,setDaylight,update(t,world,glow=0){
+ return {buildLayers,groundHeight,setDaylight,update(t,world,glow=0,storm=0){
   lastTime=t;heartGlow=glow;
   sky.material.uniforms.time.value=t;
   snowFlakes.uniforms.time.value=t;
   snowFlakes.uniforms.heartGlow.value=glow;
+  snowFlakes.uniforms.storm.value=storm;
+  stormMat.uniforms.time.value=t;
+  stormMat.uniforms.storm.value=storm;
+  stormSnow.visible=storm>.01;
+  scene.fog.density=mix(.0136,.010,litDial.value)*(1+1.9*storm);
   updateWarm(t);
  }};
 }
@@ -1483,7 +1509,7 @@ function makeFir(T,parent){
 
  // SECTION: heart-flow — faint current around the silhouette, plus a comet-like
  // cluster that leaves the bottom tip and runs up both sides on every beat cycle.
- const clusterCount=mobile?120:220,flowCount=(mobile?260:520)+clusterCount;
+ const clusterCount=mobile?180:300,flowCount=(mobile?260:520)+clusterCount;
  const flowG=new T.BufferGeometry(),flowP=new Float32Array(flowCount*3),flowA=new Float32Array(flowCount*4);
  {
   let fs=13572468;const fr=()=>{fs=(Math.imul(fs,1664525)+1013904223)|0;return (fs>>>0)/4294967296;};
@@ -1504,28 +1530,33 @@ function makeFir(T,parent){
   varying float vA;varying float vSeed;
   float field(vec2 q){float a=q.x*q.x+q.y*q.y-1.;return a*a*a-q.x*q.x*q.y*q.y*q.y;}
   float rimAt(float ang){float lo=0.,hi=2.;for(int i=0;i<12;i++){float m=(lo+hi)*.5;if(field(vec2(cos(ang)*m,sin(ang)*m))<0.)lo=m;else hi=m;}return (lo+hi)*.5;}
+  float hwAt(float y){float lo=0.,hi=1.3;for(int i=0;i<10;i++){float m=(lo+hi)*.5;if(field(vec2(m,y))<0.)lo=m;else hi=m;}return (lo+hi)*.5;}
   void main(){
    float seed=aFlow.x,kind=aFlow.y,side=aFlow.z,off=aFlow.w;
    float ang=0.,alpha=0.,size=1.;
    float heartFade=smoothstep(.40,.95,heart);
+   vec3 pos=vec3(0.);
    if(kind<.5){
     float p=fract(seed+time*.030);
     ang=-1.5707963+p*6.2831853;
     alpha=(.10+.08*sin(time*1.1+seed*40.))*heartFade;
     size=.55+seed*.55;
+    float ru=.90+seed*.04;
+    float rr=rimAt(ang);
+    pos=vec3(cos(ang)*rr*1.62*(.90+.10*ru),2.62+sin(ang)*rr*1.62,.28+seed*.20);
    }else{
-    float h=fract(time/4.2);
-    float travel=smoothstep(.02,.74,h);
+    float h=fract(time/12.);
+    float travel=smoothstep(.02,.62,h);
     float p=travel-off;
     float vis=step(.0,p)*step(p,1.);
-    ang=-1.5707963+side*p*3.1415926;
     float head=1.-smoothstep(.0,.15,off);
-    alpha=vis*(.55+.45*head)*(1.-smoothstep(.88,1.,p))*(1.-smoothstep(.88,1.,travel))*heartFade;
-    size=1.0+2.4*head+seed*.9;
+    float yy=-1.02+2.20*p;
+    float hw=hwAt(yy);
+    float spin=p*15.0796+seed*.9;
+    alpha=vis*(.85+.15*head)*(1.-smoothstep(.86,1.,p))*(1.-smoothstep(.86,1.,travel))*heartFade;
+    size=1.8+3.2*head+seed*1.2;
+    pos=vec3(hw*1.03*cos(spin)*1.62,2.62+yy*1.62,.40+.14*sin(spin));
    }
-   float r=rimAt(ang);
-   float u=kind<.5? .90+seed*.04 : 1.008+seed*.018;
-   vec3 pos=vec3(cos(ang)*r*1.62*(.90+.10*u),2.62+sin(ang)*r*1.62,.28+seed*.20);
    vec4 mv=modelViewMatrix*vec4(pos,1.);
    vA=alpha;vSeed=seed;
    gl_PointSize=clamp(size*42.*pointScale/max(1.,-mv.z),1.,9.);
@@ -1537,7 +1568,7 @@ function makeFir(T,parent){
    vec2 q=gl_PointCoord*2.-1.;float d=dot(q,q);
    float core=exp(-d*5.5);
    float halo=exp(-d*1.8)*.45;
-   vec3 c=mix(vec3(1.,.82,.52),vec3(1.,.98,.90),vSeed);
+   vec3 c=mix(vec3(1.,.50,.36),vec3(1.,.86,.70),vSeed);
    gl_FragColor=vec4(c*(core+halo),(core*.75+halo*.32)*vA);
   }`});
  const heartFlow=new T.Points(flowG,flowMat);heartFlow.frustumCulled=false;heartFlow.name='Heart surface flow';heartFlow.renderOrder=4;root.add(heartFlow);
@@ -1621,7 +1652,7 @@ function makeFir(T,parent){
   });
   group.position.set(0,2.62,.70);group.rotation.x=-.05;group.visible=false;
   drawInk(0);
-  return {group,update(t,heart,leaving,dt=1/60){
+  return {group,preload:startAssets,update(t,heart,leaving,dt=1/60){
    // The tag clears a beat ahead of the particles: as soon as the heart starts
    // to break up it fades in about a tenth of a second, so the light never
    // scatters around a card that is still hanging there.
@@ -1783,7 +1814,18 @@ const nameCard=makeNameCard();root.add(nameCard.group);
   GlowG.attributes.position.needsUpdate=GlowG.attributes.aData.needsUpdate=true;
  }
  update(0,0,1);
- return {root,pointScale,update,nameCard};
+ function preload(renderer,scene,camera){
+  try{nameCard.preload?.();}catch(e){}
+  const layers=[particles,heartDust,heartRimPoints,heartInnerGlow,heartFlow];
+  const prev=layers.map(l=>l.visible);
+  for(const l of layers)l.visible=true;
+  const cardVisible=nameCard.group.visible;
+  nameCard.group.visible=true;
+  const restore=()=>{nameCard.group.visible=cardVisible;for(let i=0;i<layers.length;i++)layers[i].visible=prev[i];};
+  if(renderer.compileAsync){renderer.compileAsync(scene,camera).catch(()=>{}).then(restore);}
+  else{try{renderer.compile(scene,camera);}catch(e){}restore();}
+ }
+ return {root,pointScale,update,nameCard,preload};
 }
 
 return {makeFir};
@@ -4195,6 +4237,7 @@ function launch(){
  const world=makeWorldBuild(T,scene,env.buildLayers||[],{density:innerWidth<700?.65:1});
  let aspect=1,portrait=false,age=0,last=0,frames=0,stamp='',pixelRatio=1,slow=0,manualZoom=1,launchZoom=1,pullZoom=1,orbitPhase=0,showcaseOffset=0,showcaseSeen=-1,lastDpr=0,restSpin=0;
  let touch=null,pinch=null,qaStill=false,resizePending=true;
+ let heartPrefetched=false,stormAge=99,lastScene='';
  let sampledSpin=0,spinVelocity=0,spinAcceleration=0,spinAge=1;
  const clearSpin=()=>{sampledSpin=spinVelocity=spinAcceleration=0;spinAge=1;};
  const pointerSeconds=e=>Number.isFinite(e.timeStamp)?e.timeStamp*.001:performance.now()*.001;
@@ -4317,7 +4360,18 @@ function launch(){
     bellTap.style.top=(((1-bellScreen.y)*50).toFixed(2))+'%';}
   }
   const t=s.reduced?0:age;
-  env.update(t,s.world,s.heart*(.18+.82*heartBeat(t)));world.update(t,s.world,lastDpr*canvas.clientHeight/720);
+    if(!heartPrefetched&&s.phase==='tree'&&s.formation>.92&&!s.reduced){
+   heartPrefetched=true;
+   setTimeout(()=>{try{fir.preload(renderer,scene,camera);}catch(e){}},1500);
+  }
+  const sceneSig=s.phase+'/'+s.cycle+'/'+(s.target>.5);
+  if(lastScene&&sceneSig!==lastScene)stormAge=0;
+  lastScene=sceneSig;
+  if(stormAge<1.7)stormAge+=dt;
+  const stormUp=Math.min(1,stormAge/.14);
+  const stormDown=1-Math.min(1,Math.max(0,(stormAge-.55)/1.05));
+  const storm=stormAge<1.65?stormUp*stormDown:0;
+  env.update(t,s.world,s.heart*(.18+.82*heartBeat(t)),storm);world.update(t,s.world,lastDpr*canvas.clientHeight/720);
   const orbitalScale=act.orbitalScale(),turnRate=act.yawSpeed();
   const rhythm=orbitAt(act.orbitalTime);
   const orbitTurn=animatedOrbit&&s.phase==='tree'&&s.open>0?rhythm.turn:undefined;
