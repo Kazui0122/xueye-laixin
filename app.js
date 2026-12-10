@@ -27,7 +27,7 @@ window.buildWinterHTML=async(json)=>{
 /* Winter stationery studio. No external resources; original files never leave this browser. */
 ;(function(global){
 'use strict';
-const LIMIT=24,PHOTO_LONG_EDGE=1600,PHOTO_CAPTION_LIMIT=64,defaults={title:'一封冬日来信',recipient:'杨煊研',body:'遇见你很幸运\n天天开心！\n期待与你岁岁年年一同成长',signature:'圣诞快乐'};
+const LIMIT=24,PHOTO_LONG_EDGE=1600,PHOTO_CAPTION_LIMIT=64,defaults={title:'一封冬日来信',recipient:'亲爱的杨煊研：',body:'非常幸运能够遇见你\n这是我们一起度过的第一个圣诞节，\n也将第一次一起跨年\n期许往后的每一年，都能与你相伴\n前路漫漫，但此时此刻，只想祝你：\n“圣诞快乐”',signature:'贺水一'};
 const bounds={title:48,recipient:60,body:1800,signature:70};
 const DRAFT_FORMAT='A Winter Wish Draft',DRAFT_STORE='drafts';
 const safeJSON=x=>JSON.stringify(x).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
@@ -35,7 +35,8 @@ function normalize(raw={}){
  raw=raw||{};let letter={};for(const k in defaults)letter[k]=typeof raw.letter?.[k]==='string'?raw.letter[k].slice(0,bounds[k]):defaults[k];
  // Drafts saved before the closing line existed stop at “天天开心！”; carry
  // them over so the letter always ends with the promise below it.
- if(letter.body==='遇见你很幸运\n天天开心！')letter.body='遇见你很幸运\n天天开心！\n期待与你岁岁年年一同成长';
+ if(letter.body==='遇见你很幸运\n天天开心！')letter.body='非常幸运能够遇见你\n这是我们一起度过的第一个圣诞节，\n也将第一次一起跨年\n期许往后的每一年，都能与你相伴\n前路漫漫，但此时此刻，只想祝你：\n“圣诞快乐”';
+ if(letter.body.startsWith('遇见你很幸运\n天天开心！\n期待与你岁岁年年一同成长'))letter.body='非常幸运能够遇见你\n这是我们一起度过的第一个圣诞节，\n也将第一次一起跨年\n期许往后的每一年，都能与你相伴\n前路漫漫，但此时此刻，只想祝你：\n“圣诞快乐”';
  const photos=(Array.isArray(raw.photos)?raw.photos:[]).slice(0,LIMIT).filter(x=>x&&typeof x.src==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z\d+/]+=*$/i.test(x.src)).map(p=>{
   const photo={src:p.src,name:String(p.name||'冬日照片').slice(0,140),w:Math.max(1,Math.min(PHOTO_LONG_EDGE,Number(p.w)||1)),h:Math.max(1,Math.min(PHOTO_LONG_EDGE,Number(p.h)||1))};
   if(typeof p.caption==='string'&&p.caption)photo.caption=p.caption.slice(0,PHOTO_CAPTION_LIMIT);
@@ -871,7 +872,7 @@ function makeEnvironment(T,scene){
  });
  const flakes=new T.Points(snowG,snowFlakes);flakes.frustumCulled=false;flakes.renderOrder=12;scene.add(flakes);
  // A near-camera curtain that only exists during phase-change squalls.
- const stormN=1200, stormG=new T.BufferGeometry(), stormP=[], stormSeed=[];
+ const stormN=globalThis.innerWidth<680?520:1100, stormG=new T.BufferGeometry(), stormP=[], stormSeed=[];
  for(let i=0;i<stormN;i++){
   stormP.push((rand()-.5)*16,rand()*10,-2+rand()*8);
   stormSeed.push(rand(),rand(),rand());
@@ -891,6 +892,12 @@ function makeEnvironment(T,scene){
   fragmentShader:`varying vec3 s;varying float vA;void main(){vec2 q=gl_PointCoord-.5;float d=dot(q,q);
    float a=(1.-smoothstep(.08,.52,d))*vA;gl_FragColor=vec4(vec3(.93,.96,1.),a);}`});
  const stormSnow=new T.Points(stormG,stormMat);stormSnow.frustumCulled=false;stormSnow.renderOrder=13;stormSnow.visible=false;scene.add(stormSnow);
+ function preloadStorm(renderer,scene,camera){
+  stormSnow.visible=true;stormMat.uniforms.storm.value=.01;
+  const restore=()=>{stormSnow.visible=false;stormMat.uniforms.storm.value=0;};
+  if(renderer.compileAsync){renderer.compileAsync(scene,camera).catch(()=>{}).then(restore);}
+  else{try{renderer.compile(scene,camera);}catch(e){}restore();}
+ }
  const nightKey=col(keyColor), dayKey=col(0xfff1e4), nightFill=col(0xd4d0d3), dayFill=col(0xe4eaf0);
  const duskKey=col(0xffcc7a), duskFill=col(0xe9cda0), standardHemi=col(0xc5c3c8), duskHemi=col(0xe9d5b1);
  let heartGlow=0;
@@ -934,7 +941,7 @@ function makeEnvironment(T,scene){
   snowColors.needsUpdate=true;
  }
  setDaylight(0);
- return {buildLayers,groundHeight,setDaylight,update(t,world,glow=0,storm=0){
+ return {buildLayers,groundHeight,setDaylight,preload:preloadStorm,update(t,world,glow=0,storm=0){
   lastTime=t;heartGlow=glow;
   sky.material.uniforms.time.value=t;
   snowFlakes.uniforms.time.value=t;
@@ -1363,7 +1370,7 @@ function makeFir(T,parent){
  // SECTION: heart-glitter — extra dust that only exists while the heart is
  // formed. It thickens the body and piles up along the rim, where the
  // reference heart is brightest, and each grain arrives on its own beat.
- const dustCount=mobile?4600:10400;
+ const dustCount=mobile?3600:10000;
  const dustG=new T.BufferGeometry(),dustP=new Float32Array(dustCount*3),dustS=new Float32Array(dustCount*2);
  {
   let ds=1357911;const dr=()=>{ds=(Math.imul(ds,1664525)+1013904223)|0;return (ds>>>0)/4294967296;};
@@ -1414,7 +1421,7 @@ function makeFir(T,parent){
  const heartDust=new T.Points(dustG,dustMat);heartDust.frustumCulled=false;heartDust.name='Heart glitter dust';heartDust.renderOrder=2;root.add(heartDust);
  // SECTION: heart-rim — a sparse ring of larger grains riding the front face.
  // Their wide additive falloff reads as a soft bloom without any post pass.
- const rimCount=mobile?170:360;
+ const rimCount=mobile?130:320;
  const rimG=new T.BufferGeometry(),rimP=new Float32Array(rimCount*3),rimS=new Float32Array(rimCount*2);
  {
   let rs=975318642;const rr=()=>{rs=(Math.imul(rs,1664525)+1013904223)|0;return (rs>>>0)/4294967296;};
@@ -1460,7 +1467,7 @@ function makeFir(T,parent){
  const heartRimPoints=new T.Points(rimG,rimMat);heartRimPoints.frustumCulled=false;heartRimPoints.name='Heart rim bokeh';heartRimPoints.renderOrder=3;root.add(heartRimPoints);
  // SECTION: heart-glow — sparse, very transparent grains inside the volume;
  // they ride a lub-dub beat so the heart reads as a lit body, not an outline.
- const innerCount=mobile?800:1500;
+ const innerCount=mobile?600:1300;
  const innerG=new T.BufferGeometry(),innerP=new Float32Array(innerCount*3),innerS=new Float32Array(innerCount*2);
  {
   let gs=246802468;const gr=()=>{gs=(Math.imul(gs,1664525)+1013904223)|0;return (gs>>>0)/4294967296;};
@@ -1509,7 +1516,7 @@ function makeFir(T,parent){
 
  // SECTION: heart-flow — faint current around the silhouette, plus a comet-like
  // cluster that leaves the bottom tip and runs up both sides on every beat cycle.
- const clusterCount=1,flowCount=(mobile?260:520)+clusterCount;
+ const clusterCount=1,flowCount=(mobile?200:460)+clusterCount;
  const flowG=new T.BufferGeometry(),flowP=new Float32Array(flowCount*3),flowA=new Float32Array(flowCount*4);
  {
   let fs=13572468;const fr=()=>{fs=(Math.imul(fs,1664525)+1013904223)|0;return (fs>>>0)/4294967296;};
@@ -1607,7 +1614,7 @@ function makeFir(T,parent){
   b.strokeStyle='#8a6f4a';b.lineWidth=5;b.beginPath();b.arc(CW/2,26,15,Math.PI*.1,Math.PI*.9,true);b.stroke();
   const tex=new T.CanvasTexture(out);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   const nameH=182,nameW=nameH*NAME_ASPECT,nx=(CW-nameW)/2,ny=200-nameH/2;
-  let started=false,write=0,done=false,presence=0,lastP=0,assetsStarted=false;
+  let started=false,write=0,done=false,presence=0,lastP=0,lastInkAt=0,assetsStarted=false;
   const name=new Image();
   const drawInk=p=>{
    lastP=p;
@@ -1672,7 +1679,7 @@ function makeFir(T,parent){
     s.mesh.position.y=s.y+.006*Math.sin(t*1.15+i*1.7);
    }
    if(!started&&heart>.5){started=true;write=0;}
-   if(started&&!done){write+=Math.max(.001,Math.min(.12,dt));const p=Math.min(1,write/1.02);drawInk(p);if(p>=1)done=true;}
+   if(started&&!done){write+=Math.max(.001,Math.min(.12,dt));const p=Math.min(1,write/1.02);if(p>=1||write-lastInkAt>.034){drawInk(p);lastInkAt=write;}if(p>=1)done=true;}
   }};
  }
 const nameCard=makeNameCard();root.add(nameCard.group);
@@ -3007,7 +3014,7 @@ function createSleighSequence(T, scene, camera, options={}) {
  const letterPreview=options.letterPreview;
  let paperCanvas,paperTexture,paperBackground,paperDirty=true,previewMounted=false,previewLayout='';
  const paperWLogical=1100,paperHLogical=1240;
- const letterFont=px=>`400 ${px}px "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", system-ui, sans-serif`;
+ const letterFont=px=>`400 ${px}px "Qiantu Xianmo", "千图纤墨体", "STKaiti", "华文楷体", "Kaiti SC", KaiTi, "楷体", "Noto Serif CJK SC", "Noto Serif SC", SimSun, serif`;
  const defaultLetter={title:'雪夜来信',recipient:'亲爱的朋友：',body:'愿这个冬天，有一棵为你亮着的树。\n愿雪落下来时，你想起的是那些温柔的时刻。',signature:'在雪夜想念你的人'};
  const letterLimits={title:64,recipient:80,body:1800,signature:70},letter={};
  function setLetter(value={}){
@@ -4360,7 +4367,7 @@ function launch(){
   const t=s.reduced?0:age;
     if(!heartPrefetched&&s.phase==='tree'&&s.formation>.92&&!s.reduced){
    heartPrefetched=true;
-   setTimeout(()=>{try{fir.preload(renderer,scene,camera);}catch(e){}},1500);
+   setTimeout(()=>{try{fir.preload(renderer,scene,camera);}catch(e){}try{env.preload?.(renderer,scene,camera);}catch(e){}},1500);
   }
   const sceneSig=s.phase+'/'+s.cycle+'/'+(s.target>.5);
   if(lastScene&&sceneSig!==lastScene)stormAge=0;

@@ -66,7 +66,7 @@ dialog{width:min(520px,90vw);margin:auto;max-height:87dvh}dialog::backdrop{backg
 #bell-pull{position:absolute;z-index:4;left:86%;top:34%;width:clamp(44px,8.5vmin,82px);height:clamp(44px,8vmin,74px);transform:translate(-50%,-50%);padding:0;border:0;border-radius:48%;background:transparent;box-shadow:none;touch-action:manipulation}
 #bell-pull:focus-visible{outline:1px dashed #ffe4a3;outline-offset:4px}
 
-#accessible-letter{font-family:"Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", system-ui, sans-serif;font-weight:400}
+#accessible-letter{font-family:"Qiantu Xianmo", "千图纤墨体", "STKaiti", "华文楷体", "Kaiti SC", KaiTi, "楷体", "Noto Serif CJK SC", "Noto Serif SC", SimSun, serif;font-weight:400}
 
 /* Letter actions are not part of the proximity-controlled scene rails. */
 .scene-actions{position:absolute;z-index:3;inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;justify-content:center;align-items:center;gap:8px;pointer-events:none}
@@ -151,7 +151,7 @@ body:has(#welcome[open]:not([data-opening])) :is(#mast,#controls,#bell-pull,#orb
 .bf-to{color:#e8d8bd}
 .bf-sign{text-align:right;font-style:italic;margin-top:28px}
 .bf-note{margin-top:38px;font-size:12px;color:#a99f8f}
-</style><link rel="preload" href="./app.js?v=31db41dc" as="script" fetchpriority="high"></head>
+</style><link rel="preload" href="./app.js?v=9f0d3de5" as="script" fetchpriority="high"></head>
 <body><main id="world" data-hud="off"><canvas id="scene" tabindex="0" aria-label="互动雪景。拖动或按左右方向键旋转，双指、滚轮或加减键缩放，按空格展开或收拢圣诞树"></canvas>
 <div id="letter-preview" aria-hidden="true" hidden></div>
 <div id="preload" aria-hidden="true"><div class="pre-hill"></div><div class="pre-ground"></div><div class="pre-snow"></div></div>
@@ -208,14 +208,14 @@ body:has(#welcome[open]:not([data-opening])) :is(#mast,#controls,#bell-pull,#orb
  if(welcome){welcome.addEventListener('cancel',function(e){e.preventDefault();});try{if(!welcome.open)welcome.showModal();}catch(e){}}
 })();
 </script>
-<script defer src="./app.js?v=31db41dc"></script>
+<script defer src="./app.js?v=9f0d3de5"></script>
 <noscript>
 <div class="boot-fallback">
  <p class="bf-kicker">A WINTER WISH</p>
  <h1>一封冬日来信</h1>
- <p class="bf-to">给 杨煊研</p>
- <p>遇见你很幸运<br>天天开心！<br>期待与你岁岁年年一同成长</p>
- <p class="bf-sign">圣诞快乐</p>
+ <p class="bf-to">亲爱的杨煊研：</p>
+ <p>非常幸运能够遇见你<br>这是我们一起度过的第一个圣诞节，也将第一次一起跨年<br>期许往后的每一年，都能与你相伴<br>前路漫漫，但此时此刻，只想祝你：<br>“圣诞快乐”</p>
+ <p class="bf-sign">贺水一</p>
  <p class="bf-note">3D 雪景需要开启 JavaScript；这段文字也可以直接读给对方听。</p>
 </div>
 </noscript>
