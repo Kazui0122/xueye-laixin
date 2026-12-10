@@ -835,15 +835,17 @@ function makeEnvironment(T,scene){
  snowG.setAttribute('position',new T.Float32BufferAttribute(snowP,3));snowG.setAttribute('seed',new T.Float32BufferAttribute(seeds,3));
  const snowFlakes=new T.ShaderMaterial({
   transparent:true,depthWrite:false,
-  uniforms:{time:{value:0},daylightAmount:litDial},
-  vertexShader:`attribute vec3 seed; uniform float time; varying vec3 s; varying float vD; varying float lit;
+  uniforms:{time:{value:0},daylightAmount:litDial,heartGlow:{value:0}},
+  vertexShader:`attribute vec3 seed; uniform float time; uniform float heartGlow; varying vec3 s; varying float vD; varying float lit; varying float vGlow;
   void main(){vec3 p=position; float width=12.+max(0.,-p.z)*1.15; p.y=mod(p.y-time*(.24+seed.x*.68),10.)-.4;
   p.x+=.22*time*(.4+seed.x)+.26*sin(time*.32)+.35*sin(time*.72+seed.z*40.)+.048*sin(time*3.5+seed.y*21.);
   p.z+=.20*sin(time*.47+seed.x*6.283);
-  p.x=mod(p.x+width*.5,width)-width*.5;vec4 mv=modelViewMatrix*vec4(p,1.);vD=-mv.z;
+  p.x=mod(p.x+width*.5,width)-width*.5;
+  vec3 hv=(p-vec3(0.,2.62,.5))*vec3(.30,.24,.40);vGlow=heartGlow*exp(-dot(hv,hv));
+  vec4 mv=modelViewMatrix*vec4(p,1.);vD=-mv.z;
   vec3 v=(p-vec3(-.1,2.1,.4))*vec3(.30,.20,.38);lit=exp(-dot(v,v));
   gl_PointSize=clamp((8.9+45.5*pow(seed.y,4.))/max(.75,vD),.9,25.);s=seed;gl_Position=projectionMatrix*mv;}`,
-  fragmentShader:`varying vec3 s; varying float vD; varying float lit;uniform float daylightAmount;
+  fragmentShader:`varying vec3 s; varying float vD; varying float lit; varying float vGlow;uniform float daylightAmount;
   void main(){vec2 p=(gl_PointCoord-.5)*2.;float a=atan(p.y,p.x);float rr=length(p);
   // Six-fold crystal arms give each flake a readable snowflake silhouette.
   float arms=pow(abs(cos(a*3.+s.z*6.283)),3.);
@@ -862,6 +864,7 @@ function makeEnvironment(T,scene){
   float halo=exp(-rr*2.6)*.16*(1.-blur);
   vec3 color=mix(ice,vec3(.86,.89,.92),daylightAmount);
   float aOut=(alpha+halo)*mix(.42+.62*lit,.78,daylightAmount);
+  aOut*=(1.+.85*vGlow);color+=vec3(1.,.78,.46)*.30*vGlow;
   gl_FragColor=vec4(color+vec3(.55,.62,.72)*halo,aOut);
   #include <colorspace_fragment>
   }`
@@ -869,7 +872,8 @@ function makeEnvironment(T,scene){
  const flakes=new T.Points(snowG,snowFlakes);flakes.frustumCulled=false;flakes.renderOrder=12;scene.add(flakes);
  const nightKey=col(keyColor), dayKey=col(0xfff1e4), nightFill=col(0xd4d0d3), dayFill=col(0xe4eaf0);
  const duskKey=col(0xffcc7a), duskFill=col(0xe9cda0), standardHemi=col(0xc5c3c8), duskHemi=col(0xe9d5b1);
- function updateWarm(t){warm.intensity=mix(11.28,3.9,litDial.value)+.25*Math.sin(t*1.9)+.17*Math.sin(t*4.7);}
+ let heartGlow=0;
+ function updateWarm(t){warm.intensity=(mix(11.28,3.9,litDial.value)+.25*Math.sin(t*1.9)+.17*Math.sin(t*4.7))*(1+.55*heartGlow);}
  function setDaylight(value){
   const raw=Number(value), u=Number.isFinite(raw)?clamp(raw):0;
   if(u===currentDial)return;
@@ -909,10 +913,11 @@ function makeEnvironment(T,scene){
   snowColors.needsUpdate=true;
  }
  setDaylight(0);
- return {buildLayers,groundHeight,setDaylight,update(t){
-  lastTime=t;
+ return {buildLayers,groundHeight,setDaylight,update(t,world,glow=0){
+  lastTime=t;heartGlow=glow;
   sky.material.uniforms.time.value=t;
   snowFlakes.uniforms.time.value=t;
+  snowFlakes.uniforms.heartGlow.value=glow;
   updateWarm(t);
  }};
 }
@@ -1381,6 +1386,52 @@ function makeFir(T,parent){
    gl_FragColor=vec4(c*(core+halo),(core*.55+halo*.22)*vA);
   }`});
  const heartDust=new T.Points(dustG,dustMat);heartDust.frustumCulled=false;heartDust.name='Heart glitter dust';heartDust.renderOrder=2;root.add(heartDust);
+ // SECTION: heart-rim — a sparse ring of larger grains riding the front face.
+ // Their wide additive falloff reads as a soft bloom without any post pass.
+ const rimCount=mobile?170:360;
+ const rimG=new T.BufferGeometry(),rimP=new Float32Array(rimCount*3),rimS=new Float32Array(rimCount*2);
+ {
+  let rs=975318642;const rr=()=>{rs=(Math.imul(rs,1664525)+1013904223)|0;return (rs>>>0)/4294967296;};
+  const scale=1.62,cy=2.62;
+  for(let i=0;i<rimCount;i++){
+   const a=rr()*6.283185307179586,c=Math.cos(a),s=Math.sin(a),rm=heartRim(c,s);
+   const u=.980+rr()*.030;
+   rimP[i*3]=c*rm*u*scale*(.90+.10*u);
+   rimP[i*3+1]=cy+s*rm*u*scale+(rr()-.5)*.02;
+   rimP[i*3+2]=.16+rr()*.34;
+   rimS[i*2]=rr();rimS[i*2+1]=rr();
+  }
+ }
+ rimG.setAttribute('position',new T.BufferAttribute(rimP,3));
+ rimG.setAttribute('aSeed',new T.BufferAttribute(rimS,2));
+ const rimMat=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,
+  vertexShader:`
+  attribute vec2 aSeed;
+  uniform float time,heart,pointScale;
+  varying float vA;varying float vSeed;
+  void main(){
+   float s=aSeed.x,ph=aSeed.y;
+   vec3 p=position;
+   float breathe=sin(time*1.5+ph*6.283);
+   p.xz*=1.+.035*breathe;
+   p.y+=.030*breathe;
+   vec4 mv=modelViewMatrix*vec4(p,1.);
+   float appear=smoothstep(.42+.18*s,.93,heart);
+   vA=appear*(.55+.45*sin(time*(.8+s*1.6)+ph*57.));
+   vSeed=s;
+   gl_PointSize=clamp((2.6+3.4*s)*40.*pointScale/max(1.,-mv.z),2.,12.);
+   gl_Position=projectionMatrix*mv;
+  }`,
+  fragmentShader:`
+  varying float vA;varying float vSeed;
+  void main(){
+   vec2 q=gl_PointCoord*2.-1.;float d=dot(q,q);
+   float core=exp(-d*4.2);
+   float halo=exp(-d*1.2)*.42;
+   vec3 c=mix(vec3(1.,.78,.36),vec3(1.,.96,.82),vSeed);
+   gl_FragColor=vec4(c*(core+halo),(core*.44+halo*.16)*vA);
+  }`});
+ const heartRimPoints=new T.Points(rimG,rimMat);heartRimPoints.frustumCulled=false;heartRimPoints.name='Heart rim bokeh';heartRimPoints.renderOrder=3;root.add(heartRimPoints);
  // SECTION: name-card — a linen tag hung on the heart's front face. The name
  // is set in a brush running hand and wiped in like wet ink; three little
  // die-cut stickers are pinned around it, slightly over the tag's edge.
@@ -1563,7 +1614,7 @@ const nameCard=makeNameCard();root.add(nameCard.group);
   const o=Math.max(0,Math.min(1,open)),f=Math.max(0,Math.min(1,formation)),ht=Math.max(0,Math.min(1,heart));
   U.time.value=t;U.open.value=o;U.formed.value=f;U.heart.value=ht;
   U.orbitalScale.value=orbitalScale;U.turnRate.value=turnRate;U.orbitPhase.value=orbitPhase;
-  particles.visible=f<.9999||o>.001;heartDust.visible=ht>.004;trails.visible=f>.14&&f<.985&&ht<.05;driftPoints.visible=f>.83&&o<.43&&ht<.05;
+  particles.visible=f<.9999||o>.001;heartDust.visible=ht>.004;heartRimPoints.visible=ht>.01;trails.visible=f>.14&&f<.985&&ht<.05;driftPoints.visible=f>.83&&o<.43&&ht<.05;
   const trunk=ease(.30,.84,f)*(1-ease(.35,.76,o));
   tr.visible=trunk>.002;tr.scale.set(trunk,trunk,trunk);tr.position.y=2.65*trunk-.06;
   for(const d of sections){
@@ -4156,7 +4207,7 @@ function launch(){
     bellTap.style.top=(((1-bellScreen.y)*50).toFixed(2))+'%';}
   }
   const t=s.reduced?0:age;
-  env.update(t,s.world);world.update(t,s.world,lastDpr*canvas.clientHeight/720);
+  env.update(t,s.world,s.heart*(.45+.55*Math.sin(t*1.5)));world.update(t,s.world,lastDpr*canvas.clientHeight/720);
   const orbitalScale=act.orbitalScale(),turnRate=act.yawSpeed();
   const rhythm=orbitAt(act.orbitalTime);
   const orbitTurn=animatedOrbit&&s.phase==='tree'&&s.open>0?rhythm.turn:undefined;
