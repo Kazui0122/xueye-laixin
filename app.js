@@ -1509,7 +1509,7 @@ function makeFir(T,parent){
 
  // SECTION: heart-flow — faint current around the silhouette, plus a comet-like
  // cluster that leaves the bottom tip and runs up both sides on every beat cycle.
- const clusterCount=mobile?180:300,flowCount=(mobile?260:520)+clusterCount;
+ const clusterCount=1,flowCount=(mobile?260:520)+clusterCount;
  const flowG=new T.BufferGeometry(),flowP=new Float32Array(flowCount*3),flowA=new Float32Array(flowCount*4);
  {
   let fs=13572468;const fr=()=>{fs=(Math.imul(fs,1664525)+1013904223)|0;return (fs>>>0)/4294967296;};
@@ -1518,7 +1518,7 @@ function makeFir(T,parent){
    flowA[i*4]=fr();
    flowA[i*4+1]=cluster?1:0;
    flowA[i*4+2]=cluster?(fr()<.5?-1:1):0;
-   flowA[i*4+3]=cluster?Math.pow(fr(),1.5)*.22:0;
+   flowA[i*4+3]=0;
   }
  }
  flowG.setAttribute('position',new T.BufferAttribute(flowP,3));
@@ -1527,7 +1527,7 @@ function makeFir(T,parent){
   vertexShader:`
   attribute vec4 aFlow;
   uniform float time,heart,pointScale;
-  varying float vA;varying float vSeed;
+  varying float vA;varying float vSeed;varying float vKind;
   float field(vec2 q){float a=q.x*q.x+q.y*q.y-1.;return a*a*a-q.x*q.x*q.y*q.y*q.y;}
   float rimAt(float ang){float lo=0.,hi=2.;for(int i=0;i<12;i++){float m=(lo+hi)*.5;if(field(vec2(cos(ang)*m,sin(ang)*m))<0.)lo=m;else hi=m;}return (lo+hi)*.5;}
   float hwAt(float y){float lo=0.,hi=1.3;for(int i=0;i<10;i++){float m=(lo+hi)*.5;if(field(vec2(m,y))<0.)lo=m;else hi=m;}return (lo+hi)*.5;}
@@ -1545,30 +1545,29 @@ function makeFir(T,parent){
     float rr=rimAt(ang);
     pos=vec3(cos(ang)*rr*1.62*(.90+.10*ru),2.62+sin(ang)*rr*1.62,.28+seed*.20);
    }else{
-    float h=fract(time/12.);
-    float travel=smoothstep(.02,.62,h);
-    float p=travel-off;
-    float vis=step(.0,p)*step(p,1.);
-    float head=1.-smoothstep(.0,.15,off);
+    float h=fract(time/20.);
+    float travel=smoothstep(.02,.72,h);
+    float p=travel;
+    float vis=step(.001,p)*step(p,.999);
     float yy=-1.02+2.20*p;
     float hw=hwAt(yy);
-    float spin=p*15.0796+seed*.9;
-    alpha=vis*(.85+.15*head)*(1.-smoothstep(.86,1.,p))*(1.-smoothstep(.86,1.,travel))*heartFade;
-    size=1.8+3.2*head+seed*1.2;
-    pos=vec3(hw*1.03*cos(spin)*1.62,2.62+yy*1.62,.40+.14*sin(spin));
+    float spin=p*11.3097+seed*.9;
+    alpha=vis*(1.-smoothstep(.80,1.,p))*heartFade;
+    size=8.0;
+    pos=vec3(cos(spin)*(hw*1.62*1.18+.14),2.62+yy*1.62,.55+sin(spin)*(hw*1.62*1.18+.14)*.92);
    }
    vec4 mv=modelViewMatrix*vec4(pos,1.);
-   vA=alpha;vSeed=seed;
-   gl_PointSize=clamp(size*42.*pointScale/max(1.,-mv.z),1.,9.);
+   vA=alpha;vSeed=seed;vKind=kind;
+   gl_PointSize=clamp(size*42.*pointScale/max(1.,-mv.z),1.,16.);
    gl_Position=projectionMatrix*mv;
   }`,
   fragmentShader:`
-  varying float vA;varying float vSeed;
+  varying float vA;varying float vSeed;varying float vKind;
   void main(){
    vec2 q=gl_PointCoord*2.-1.;float d=dot(q,q);
    float core=exp(-d*5.5);
-   float halo=exp(-d*1.8)*.45;
-   vec3 c=mix(vec3(1.,.50,.36),vec3(1.,.86,.70),vSeed);
+   float halo=exp(-d*(vKind>.5?1.35:1.8))*.5;
+   vec3 c=vKind>.5?vec3(1.,.97,.92):mix(vec3(1.,.50,.36),vec3(1.,.86,.70),vSeed);
    gl_FragColor=vec4(c*(core+halo),(core*.75+halo*.32)*vA);
   }`});
  const heartFlow=new T.Points(flowG,flowMat);heartFlow.frustumCulled=false;heartFlow.name='Heart surface flow';heartFlow.renderOrder=4;root.add(heartFlow);
@@ -4178,12 +4177,11 @@ function showEnvelope(){
    flake.style.setProperty('--size',(2+i%4)+'px');
    flake.style.setProperty('--x',Math.round(Math.cos(angle)*distance)+'px');
    flake.style.setProperty('--y',Math.round(Math.sin(angle)*distance-25)+'px');
-   flake.style.setProperty('--delay',((i*11)%110)+'ms');
+   flake.style.setProperty('--delay',(1350+(i*11)%140)+'ms');
    flakes.append(flake);
   }
   welcome.dataset.opening='yes';
-  opener.addEventListener('animationend',finish,{once:true});
-  setTimeout(finish,900);
+  setTimeout(finish,2300);
  };
  if(window.__noWebGL)return;
  if(window.__wishEarlyClick)opener.removeEventListener('click',window.__wishEarlyClick);
