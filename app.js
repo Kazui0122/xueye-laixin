@@ -4177,11 +4177,11 @@ function showEnvelope(){
    flake.style.setProperty('--size',(2+i%4)+'px');
    flake.style.setProperty('--x',Math.round(Math.cos(angle)*distance)+'px');
    flake.style.setProperty('--y',Math.round(Math.sin(angle)*distance-25)+'px');
-   flake.style.setProperty('--delay',(1350+(i*11)%140)+'ms');
+   flake.style.setProperty('--delay',((i*11)%110)+'ms');
    flakes.append(flake);
   }
   welcome.dataset.opening='yes';
-  setTimeout(finish,2300);
+  setTimeout(finish,620);
  };
  if(window.__noWebGL)return;
  if(window.__wishEarlyClick)opener.removeEventListener('click',window.__wishEarlyClick);
