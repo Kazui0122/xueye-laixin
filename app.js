@@ -864,7 +864,7 @@ function makeEnvironment(T,scene){
   float halo=exp(-rr*2.6)*.16*(1.-blur);
   vec3 color=mix(ice,vec3(.86,.89,.92),daylightAmount);
   float aOut=(alpha+halo)*mix(.42+.62*lit,.78,daylightAmount);
-  aOut*=(1.+.85*vGlow);color+=vec3(1.,.78,.46)*.30*vGlow;
+  aOut*=(1.+.60*vGlow);color+=vec3(1.,.78,.46)*.22*vGlow;
   gl_FragColor=vec4(color+vec3(.55,.62,.72)*halo,aOut);
   #include <colorspace_fragment>
   }`
@@ -873,7 +873,7 @@ function makeEnvironment(T,scene){
  const nightKey=col(keyColor), dayKey=col(0xfff1e4), nightFill=col(0xd4d0d3), dayFill=col(0xe4eaf0);
  const duskKey=col(0xffcc7a), duskFill=col(0xe9cda0), standardHemi=col(0xc5c3c8), duskHemi=col(0xe9d5b1);
  let heartGlow=0;
- function updateWarm(t){warm.intensity=(mix(11.28,3.9,litDial.value)+.25*Math.sin(t*1.9)+.17*Math.sin(t*4.7))*(1+.55*heartGlow);}
+ function updateWarm(t){warm.intensity=(mix(11.28,3.9,litDial.value)+.25*Math.sin(t*1.9)+.17*Math.sin(t*4.7))*(1+.38*heartGlow);}
  function setDaylight(value){
   const raw=Number(value), u=Number.isFinite(raw)?clamp(raw):0;
   if(u===currentDial)return;
@@ -1432,6 +1432,115 @@ function makeFir(T,parent){
    gl_FragColor=vec4(c*(core+halo),(core*.44+halo*.16)*vA);
   }`});
  const heartRimPoints=new T.Points(rimG,rimMat);heartRimPoints.frustumCulled=false;heartRimPoints.name='Heart rim bokeh';heartRimPoints.renderOrder=3;root.add(heartRimPoints);
+ // SECTION: heart-glow — sparse, very transparent grains inside the volume;
+ // they ride a lub-dub beat so the heart reads as a lit body, not an outline.
+ const innerCount=mobile?800:1500;
+ const innerG=new T.BufferGeometry(),innerP=new Float32Array(innerCount*3),innerS=new Float32Array(innerCount*2);
+ {
+  let gs=246802468;const gr=()=>{gs=(Math.imul(gs,1664525)+1013904223)|0;return (gs>>>0)/4294967296;};
+  const scale=1.62,cy=2.62;
+  for(let i=0;i<innerCount;i++){
+   const a=gr()*6.283185307179586,c=Math.cos(a),s=Math.sin(a),rm=heartRim(c,s),u=Math.sqrt(gr())*.95;
+   innerP[i*3]=c*rm*u*scale*(.90+.10*u);
+   innerP[i*3+1]=cy+s*rm*u*scale;
+   innerP[i*3+2]=(gr()-.5)*.85;
+   innerS[i*2]=gr();innerS[i*2+1]=gr();
+  }
+ }
+ innerG.setAttribute('position',new T.BufferAttribute(innerP,3));
+ innerG.setAttribute('aSeed',new T.BufferAttribute(innerS,2));
+ const innerMat=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,
+  vertexShader:`
+  attribute vec2 aSeed;
+  uniform float time,heart,pointScale;
+  varying float vA;varying float vSeed;
+  void main(){
+   float s=aSeed.x,ph=aSeed.y;
+   float phase=fract(time/1.05);
+   float lub=exp(-pow((phase-.10)/.045,2.));
+   float dub=.62*exp(-pow((phase-.26)/.042,2.));
+   float beat=min(1.,lub+dub);
+   vec3 p=position;
+   float breathe=sin(time*1.5+ph*6.283);
+   p.xz*=1.+.030*breathe;p.y+=.028*breathe;
+   vec4 mv=modelViewMatrix*vec4(p,1.);
+   float appear=smoothstep(.30,.92,heart);
+   vA=appear*(.045+.075*s)*(.22+.78*beat)*(.75+.25*sin(time*.9+ph*43.));
+   vSeed=s;
+   gl_PointSize=clamp((1.1+2.4*s)*72.*pointScale/max(1.,-mv.z),1.2,9.);
+   gl_Position=projectionMatrix*mv;
+  }`,
+  fragmentShader:`
+  varying float vA;varying float vSeed;
+  void main(){
+   vec2 q=gl_PointCoord*2.-1.;float d=dot(q,q);
+   float core=exp(-d*3.0);
+   float halo=exp(-d*1.2)*.70;
+   vec3 c=mix(vec3(1.,.60,.24),vec3(1.,.84,.48),vSeed);
+   gl_FragColor=vec4(c*(core+halo),(core*.55+halo*.45)*vA);
+  }`});
+ const heartInnerGlow=new T.Points(innerG,innerMat);heartInnerGlow.frustumCulled=false;heartInnerGlow.name='Heart inner glow';heartInnerGlow.renderOrder=1;root.add(heartInnerGlow);
+
+ // SECTION: heart-flow — faint current around the silhouette, plus a comet-like
+ // cluster that leaves the bottom tip and runs up both sides on every beat cycle.
+ const clusterCount=mobile?120:220,flowCount=(mobile?260:520)+clusterCount;
+ const flowG=new T.BufferGeometry(),flowP=new Float32Array(flowCount*3),flowA=new Float32Array(flowCount*4);
+ {
+  let fs=13572468;const fr=()=>{fs=(Math.imul(fs,1664525)+1013904223)|0;return (fs>>>0)/4294967296;};
+  for(let i=0;i<flowCount;i++){
+   const cluster=i>=flowCount-clusterCount;
+   flowA[i*4]=fr();
+   flowA[i*4+1]=cluster?1:0;
+   flowA[i*4+2]=cluster?(fr()<.5?-1:1):0;
+   flowA[i*4+3]=cluster?Math.pow(fr(),1.5)*.22:0;
+  }
+ }
+ flowG.setAttribute('position',new T.BufferAttribute(flowP,3));
+ flowG.setAttribute('aFlow',new T.BufferAttribute(flowA,4));
+ const flowMat=new T.ShaderMaterial({uniforms:U,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,
+  vertexShader:`
+  attribute vec4 aFlow;
+  uniform float time,heart,pointScale;
+  varying float vA;varying float vSeed;
+  float field(vec2 q){float a=q.x*q.x+q.y*q.y-1.;return a*a*a-q.x*q.x*q.y*q.y*q.y;}
+  float rimAt(float ang){float lo=0.,hi=2.;for(int i=0;i<12;i++){float m=(lo+hi)*.5;if(field(vec2(cos(ang)*m,sin(ang)*m))<0.)lo=m;else hi=m;}return (lo+hi)*.5;}
+  void main(){
+   float seed=aFlow.x,kind=aFlow.y,side=aFlow.z,off=aFlow.w;
+   float ang=0.,alpha=0.,size=1.;
+   float heartFade=smoothstep(.40,.95,heart);
+   if(kind<.5){
+    float p=fract(seed+time*.030);
+    ang=-1.5707963+p*6.2831853;
+    alpha=(.10+.08*sin(time*1.1+seed*40.))*heartFade;
+    size=.55+seed*.55;
+   }else{
+    float h=fract(time/4.2);
+    float travel=smoothstep(.02,.74,h);
+    float p=travel-off;
+    float vis=step(.0,p)*step(p,1.);
+    ang=-1.5707963+side*p*3.1415926;
+    float head=1.-smoothstep(.0,.15,off);
+    alpha=vis*(.55+.45*head)*(1.-smoothstep(.88,1.,p))*(1.-smoothstep(.88,1.,travel))*heartFade;
+    size=1.0+2.4*head+seed*.9;
+   }
+   float r=rimAt(ang);
+   float u=kind<.5? .90+seed*.04 : 1.008+seed*.018;
+   vec3 pos=vec3(cos(ang)*r*1.62*(.90+.10*u),2.62+sin(ang)*r*1.62,.28+seed*.20);
+   vec4 mv=modelViewMatrix*vec4(pos,1.);
+   vA=alpha;vSeed=seed;
+   gl_PointSize=clamp(size*42.*pointScale/max(1.,-mv.z),1.,9.);
+   gl_Position=projectionMatrix*mv;
+  }`,
+  fragmentShader:`
+  varying float vA;varying float vSeed;
+  void main(){
+   vec2 q=gl_PointCoord*2.-1.;float d=dot(q,q);
+   float core=exp(-d*5.5);
+   float halo=exp(-d*1.8)*.45;
+   vec3 c=mix(vec3(1.,.82,.52),vec3(1.,.98,.90),vSeed);
+   gl_FragColor=vec4(c*(core+halo),(core*.75+halo*.32)*vA);
+  }`});
+ const heartFlow=new T.Points(flowG,flowMat);heartFlow.frustumCulled=false;heartFlow.name='Heart surface flow';heartFlow.renderOrder=4;root.add(heartFlow);
  // SECTION: name-card — a linen tag hung on the heart's front face. The name
  // is set in a brush running hand and wiped in like wet ink; three little
  // die-cut stickers are pinned around it, slightly over the tag's edge.
@@ -1614,7 +1723,7 @@ const nameCard=makeNameCard();root.add(nameCard.group);
   const o=Math.max(0,Math.min(1,open)),f=Math.max(0,Math.min(1,formation)),ht=Math.max(0,Math.min(1,heart));
   U.time.value=t;U.open.value=o;U.formed.value=f;U.heart.value=ht;
   U.orbitalScale.value=orbitalScale;U.turnRate.value=turnRate;U.orbitPhase.value=orbitPhase;
-  particles.visible=f<.9999||o>.001;heartDust.visible=ht>.004;heartRimPoints.visible=ht>.01;trails.visible=f>.14&&f<.985&&ht<.05;driftPoints.visible=f>.83&&o<.43&&ht<.05;
+  particles.visible=f<.9999||o>.001;heartDust.visible=ht>.004;heartRimPoints.visible=ht>.01;heartInnerGlow.visible=ht>.01;heartFlow.visible=ht>.01;trails.visible=f>.14&&f<.985&&ht<.05;driftPoints.visible=f>.83&&o<.43&&ht<.05;
   const trunk=ease(.30,.84,f)*(1-ease(.35,.76,o));
   tr.visible=trunk>.002;tr.scale.set(trunk,trunk,trunk);tr.position.y=2.65*trunk-.06;
   for(const d of sections){
@@ -4146,6 +4255,7 @@ function launch(){
   camera.position.set(0,1.86,11.7);rig(1);renderUI();canvas.focus();
   return true;
  }
+ const heartBeat=t=>{const p=(t/1.05)%1,g=(x,c,w)=>Math.exp(-(((x-c)/w)**2));return Math.min(1,g(p,.10,.045)+.62*g(p,.26,.042));};
  function frame(now){
   if(sceneFailed)return;
   requestAnimationFrame(frame);
@@ -4207,7 +4317,7 @@ function launch(){
     bellTap.style.top=(((1-bellScreen.y)*50).toFixed(2))+'%';}
   }
   const t=s.reduced?0:age;
-  env.update(t,s.world,s.heart*(.45+.55*Math.sin(t*1.5)));world.update(t,s.world,lastDpr*canvas.clientHeight/720);
+  env.update(t,s.world,s.heart*(.18+.82*heartBeat(t)));world.update(t,s.world,lastDpr*canvas.clientHeight/720);
   const orbitalScale=act.orbitalScale(),turnRate=act.yawSpeed();
   const rhythm=orbitAt(act.orbitalTime);
   const orbitTurn=animatedOrbit&&s.phase==='tree'&&s.open>0?rhythm.turn:undefined;
