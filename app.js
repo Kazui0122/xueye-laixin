@@ -1679,7 +1679,7 @@ function makeFir(T,parent){
     s.mesh.position.y=s.y+.006*Math.sin(t*1.15+i*1.7);
    }
    if(!started&&heart>.10){started=true;write=0;}
-   if(started&&!done){write+=Math.max(.001,Math.min(.12,dt));const p=Math.min(1,write/2);if(p>=1||write-lastInkAt>.034){drawInk(p);lastInkAt=write;}if(p>=1)done=true;}
+   if(started&&!done){write+=Math.max(.001,Math.min(.12,dt));const p=Math.min(1,write/1.5);if(p>=1||write-lastInkAt>.034){drawInk(p);lastInkAt=write;}if(p>=1)done=true;}
   }};
  }
 const nameCard=makeNameCard();root.add(nameCard.group);

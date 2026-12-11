@@ -155,10 +155,8 @@ body:has(#welcome[open]:not([data-opening])) :is(#mast,#controls,#bell-pull,#orb
 .bf-to{color:#e8d8bd}
 .bf-sign{text-align:right;font-style:italic;margin-top:28px}
 .bf-note{margin-top:38px;font-size:12px;color:#a99f8f}
-.loading-flake{position:fixed;z-index:60;left:0;top:0;width:var(--s);height:var(--s);pointer-events:none;background:url("data:image/svg+xml;base64,' + flake + '") center/contain no-repeat;filter:drop-shadow(0 0 4px #ffffff88);animation:wish-flake 2.5s ease-out forwards}
-@keyframes wish-flake{0%{opacity:0;transform:translate(-50%,-50%) scale(.92) rotate(var(--r))}10%{opacity:var(--o)}100%{opacity:0;transform:translate(-50%,calc(-50% + 78px)) scale(1.04) rotate(calc(var(--r) + 26deg))}}
 
-</style><link rel="preload" href="./app.js?v=e38123f3" as="script" fetchpriority="high"></head>
+</style><link rel="preload" href="./app.js?v=03c91371" as="script" fetchpriority="high"></head>
 <body><main id="world" data-hud="off"><canvas id="scene" tabindex="0" aria-label="互动雪景。拖动或按左右方向键旋转，双指、滚轮或加减键缩放，按空格展开或收拢圣诞树"></canvas>
 <div id="letter-preview" aria-hidden="true" hidden></div>
 <div id="preload" aria-hidden="true"><div class="pre-hill"></div><div class="pre-ground"></div><div class="pre-snow"></div></div>
@@ -208,25 +206,13 @@ body:has(#welcome[open]:not([data-opening])) :is(#mast,#controls,#bell-pull,#orb
  try{var c=document.createElement('canvas');ok=!!(c.getContext('webgl2')||c.getContext('webgl'));}catch(e){}
  window.__noWebGL=!ok;
  if(!ok){d.classList.add('no-webgl');var lw=document.getElementById('loadbar-wrap');if(lw)lw.style.display='none';return;}
- function spawnCoverFlake(x,y){
-  var host=document.getElementById('welcome')||document.body;
-  var f=document.createElement('span');f.className='loading-flake';
-  var size=26+Math.random()*8;
-  f.style.setProperty('--s',size.toFixed(1)+'px');
-  f.style.setProperty('--r',Math.round(Math.random()*80-40)+'deg');
-  f.style.setProperty('--o',(0.45+Math.random()*0.28).toFixed(2));
-  f.style.left=x+'px';f.style.top=y+'px';
-  host.appendChild(f);setTimeout(function(){f.remove();},2600);
- }
  document.addEventListener('click',function(e){
   var welcome=document.getElementById('welcome');
   if(!welcome||!welcome.open)return;
   var seal=e.target&&e.target.closest?e.target.closest('.envelope-seal'):null;
   if(window.__wishReady&&(seal||e.detail===0))return;
   e.preventDefault();e.stopPropagation();
-  var hint=document.getElementById('boot-hint');
-  if(!window.__wishReady&&hint)hint.hidden=false;
-  spawnCoverFlake(e.clientX,e.clientY);
+  if(!window.__wishReady){var hint=document.getElementById('boot-hint');if(hint)hint.hidden=false;}
  },true);
  var watchdog=setTimeout(function(){if(!window.__wishReady){var l=document.getElementById('loading');if(l)l.textContent='雪景还在路上，网络较慢时请再等一会儿…';}},12000);
  window.addEventListener('error',function(e){if(!window.__wishReady&&e.target&&e.target.tagName==='SCRIPT'){var l=document.getElementById('loading');if(l){l.textContent='雪景脚本加载失败，请刷新页面重试。';l.style.color='#ffb9a6';}}},true);
@@ -236,7 +222,7 @@ body:has(#welcome[open]:not([data-opening])) :is(#mast,#controls,#bell-pull,#orb
  if(welcome){welcome.addEventListener('cancel',function(e){e.preventDefault();});try{if(!welcome.open)welcome.showModal();}catch(e){}}
 })();
 </script>
-<script defer src="./app.js?v=e38123f3"></script>
+<script defer src="./app.js?v=03c91371"></script>
 <noscript>
 <div class="boot-fallback">
  <p class="bf-kicker">A WINTER WISH</p>
