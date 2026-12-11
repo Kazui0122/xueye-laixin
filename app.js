@@ -1638,7 +1638,7 @@ function makeFir(T,parent){
    tex.needsUpdate=true;
   };
   name.onload=()=>{drawInk(done?1:lastP);};
-  const startAssets=()=>{if(assetsStarted)return;assetsStarted=true;name.src=NAME_IMG;for(const s of stickers)s.img.src=s.src;};
+  const startAssets=()=>{if(assetsStarted)return;assetsStarted=true;name.src=NAME_IMG;for(const s of stickers)s.img.src=s.src;name.decode?.().catch(()=>{});};
   const group=new T.Group();
   const back=new T.Mesh(new T.PlaneGeometry(2.46,.985),new T.MeshBasicMaterial({color:0x6b5840,transparent:true}));
   back.position.z=-.02;group.add(back);
@@ -1678,8 +1678,7 @@ function makeFir(T,parent){
     s.mesh.rotation.z=s.tilt+.019*Math.sin(t*.9+i*2.1);
     s.mesh.position.y=s.y+.006*Math.sin(t*1.15+i*1.7);
    }
-   if(!started&&heart>.5){started=true;write=0;}
-   if(started&&!done){write+=Math.max(.001,Math.min(.12,dt));const p=Math.min(1,write/1.02);if(p>=1||write-lastInkAt>.034){drawInk(p);lastInkAt=write;}if(p>=1)done=true;}
+   if(!started&&heart>.10){started=true;done=true;drawInk(1);}
   }};
  }
 const nameCard=makeNameCard();root.add(nameCard.group);
@@ -4407,7 +4406,7 @@ function launch(){
   }
   display();canvas.dataset.open=s.open.toFixed(3);canvas.dataset.formation=s.formation.toFixed(3);
   renderer.render(scene,camera);
-  if(frames++===0){window.__wishReady=true;$('#loading').hidden=true;canvas.dataset.ready='true';const pre=$('#preload');if(pre){pre.dataset.done='1';setTimeout(()=>pre.remove(),1000)}}
+  if(frames++===0){window.__wishReady=true;fir.nameCard.preload?.();var lw=document.getElementById('loadbar-wrap');if(lw){lw.dataset.done='1';var lb=document.getElementById('loadbar');if(lb){lb.style.animation='none';lb.style.width='100%';}setTimeout(function(){lw.style.display='none';},800);}$('#loading').hidden=true;canvas.dataset.ready='true';const pre=$('#preload');if(pre){pre.dataset.done='1';setTimeout(()=>pre.remove(),1000)}}
  }
  galleryItems=()=>photos.items;
  onGalleryOpen=()=>{$('#album').setAttribute('aria-current','page');experience.removeAttribute('aria-current');s.lock=true;};
