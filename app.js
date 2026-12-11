@@ -1621,7 +1621,7 @@ function makeFir(T,parent){
    o.clearRect(0,0,CW,CH);o.drawImage(base,0,0);
    if(!name.complete||!name.naturalWidth)return;
    for(let i=0;i<3;i++){
-    const q=Math.max(0,Math.min(1,(p-i*.24)/.52));
+    const q=Math.max(0,Math.min(1,(p-i*.25)/.5));
     if(q<=.004)continue;
     const x0=nx+nameW*NAME_SPLIT[i],x1=nx+nameW*NAME_SPLIT[i+1],w=46;
     const g0=x0-w+(x1-x0+2*w)*q;
@@ -1678,7 +1678,8 @@ function makeFir(T,parent){
     s.mesh.rotation.z=s.tilt+.019*Math.sin(t*.9+i*2.1);
     s.mesh.position.y=s.y+.006*Math.sin(t*1.15+i*1.7);
    }
-   if(!started&&heart>.10){started=true;done=true;drawInk(1);}
+   if(!started&&heart>.10){started=true;write=0;}
+   if(started&&!done){write+=Math.max(.001,Math.min(.12,dt));const p=Math.min(1,write/2);if(p>=1||write-lastInkAt>.034){drawInk(p);lastInkAt=write;}if(p>=1)done=true;}
   }};
  }
 const nameCard=makeNameCard();root.add(nameCard.group);
